@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Case Dashboard - LegalMind AI</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="/cases/dashboard">⚖️ LegalMind AI</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="/deadlines">📅 Deadlines</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/ai/research">🔍 Research</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/auth/profile">👤 Profile</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/auth/logout">🚪 Logout</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container mt-5">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>📋 Case Command Center (F3)</h2>
+            <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createCaseModal">
+                + New Case
+            </button>
+        </div>
+
+        <!-- Cases Grid -->
+        <div id="casesContainer" class="row g-4">
+            <!-- Case cards will be loaded here -->
+        </div>
+    </div>
+
+    <!-- Create Case Modal -->
+    <div class="modal fade" id="createCaseModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New Case</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="createCaseForm">
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="caseNumber" class="form-label">Case Number</label>
+                            <input type="text" class="form-control" id="caseNumber" required 
+                                   placeholder="e.g., CASE/2024/001">
+                        </div>
+                        <div class="mb-3">
+                            <label for="clientName" class="form-label">Client Name</label>
+                            <input type="text" class="form-control" id="clientName" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="caseType" class="form-label">Case Type</label>
+                            <select class="form-control" id="caseType" required>
+                                <option value="Criminal">Criminal</option>
+                                <option value="Civil">Civil</option>
+                                <option value="Corporate">Corporate</option>
+                                <option value="Family">Family</option>
+                                <option value="IP">IP</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label for="description" class="form-label">Description</label>
+                            <textarea class="form-control" id="description" rows="3"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="submit" class="btn btn-primary">Create Case</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadCases() {
+            try {
+                const response = await fetch('/cases');
+                const cases = await response.json();
+                
+                const container = document.getElementById('casesContainer');
+                container.innerHTML = '';
+
+                if (cases.length === 0) {
+                    container.innerHTML = '<div class="col-12"><p class="text-muted">No cases yet. Create one to get started!</p></div>';
+                    return;
+                }
+
+                cases.forEach(caseItem => {
+                    const riskColor = caseItem.risk_score > 70 ? 'danger' : 
+                                     caseItem.risk_score > 40 ? 'warning' : 'success';
+                    
+                    const card = `
+                        <div class="col-md-6 col-lg-4">
+                            <div class="card h-100 shadow-sm hover-card">
+                                <div class="card-body">
+                                    <h5 class="card-title">${caseItem.case_number}</h5>
+                                    <p class="card-text text-muted">Client: <strong>${caseItem.client_name}</strong></p>
+                                    <p class="card-text"><small>${caseItem.case_type}</small></p>
+                                    
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="badge bg-${caseItem.status === 'Open' ? 'info' : 'warning'}">${caseItem.status}</span>
+                                        <small class="text-${riskColor}">Risk: ${caseItem.risk_score.toFixed(0)}/100</small>
+                                    </div>
+
+                                    ${caseItem.next_deadline ? `<small class="text-danger mt-2 d-block">⏰ Next: ${new Date(caseItem.next_deadline).toLocaleDateString()}</small>` : ''}
+                                    
+                                    <a href="/cases/${caseItem.id}" class="btn btn-sm btn-outline-primary mt-3 w-100">View Case</a>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    container.innerHTML += card;
+                });
+            } catch (error) {
+                console.error('Error loading cases:', error);
+            }
+        }
+
+        document.getElementById('createCaseForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const data = {
+                case_number: document.getElementById('caseNumber').value,
+                client_name: document.getElementById('clientName').value,
+                case_type: document.getElementById('caseType').value,
+                description: document.getElementById('description').value
+            };
+
+            try {
+                const response = await fetch('/cases', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+
+                if (response.ok) {
+                    document.getElementById('createCaseForm').reset();
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('createCaseModal'));
+                    modal.hide();
+                    loadCases();
+                } else {
+                    alert('Failed to create case');
+                }
+            } catch (error) {
+                alert(`Error: ${error.message}`);
+            }
+        });
+
+        // Load cases on page load
+        document.addEventListener('DOMContentLoaded', loadCases);
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
