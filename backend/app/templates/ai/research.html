@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legal Research - LegalMind AI</title>
+    <script>
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('legalmind-theme') || 'dark');
+        document.documentElement.style.colorScheme = document.documentElement.getAttribute('data-theme');
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <style>
+        body { font-family: 'Manrope', sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <header class="mb-8 flex flex-col gap-4 rounded-3xl border border-slate-800 bg-gradient-to-br from-slate-900 via-slate-900 to-cyan-950 p-6 shadow-2xl shadow-cyan-950/20 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+                <p class="text-sm uppercase tracking-[0.3em] text-cyan-300">Legal Research</p>
+                <h1 class="mt-2 text-3xl font-extrabold text-white">RAG Research Workspace</h1>
+                <p class="mt-2 max-w-3xl text-sm text-slate-300">
+                    Query the indexed legal corpus and get Gemini answers grounded in retrieved statutory sections with citations.
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-3">
+                <button type="button" class="theme-toggle" data-theme-toggle>
+                    <span class="theme-toggle__icon" data-theme-icon>☀</span>
+                    <span data-theme-label>Light Mode</span>
+                </button>
+                <a href="{{ url_for('cases.dashboard') }}" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Dashboard</a>
+                <a href="{{ url_for('auth.logout') }}" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Logout</a>
+            </div>
+        </header>
+
+        <section class="mb-8 grid gap-4 md:grid-cols-3">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                <p class="text-sm text-slate-400">Indexed legal sources</p>
+                <p class="mt-2 text-3xl font-bold text-white">{{ corpus_stats.document_count }}</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                <p class="text-sm text-slate-400">Indexed chunks</p>
+                <p class="mt-2 text-3xl font-bold text-white">{{ corpus_stats.chunk_count }}</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                <p class="text-sm text-slate-400">Research mode</p>
+                <p class="mt-2 text-xl font-bold text-emerald-300">Citation grounded</p>
+            </div>
+        </section>
+
+        <section class="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+            <div class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                <div class="mb-5">
+                    <h2 class="text-2xl font-bold text-white">Ask A Legal Question</h2>
+                    <p class="mt-2 text-sm text-slate-400">Try a statute-focused prompt like “What sections may apply to unauthorized access and data theft by an employee?”</p>
+                </div>
+                <form id="researchForm" class="space-y-4">
+                    <textarea id="researchQuery" rows="6" required placeholder="Enter your legal research question..." class="w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 py-4 text-white placeholder-slate-500"></textarea>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="submit" id="researchSubmit" class="rounded-xl bg-cyan-400 px-5 py-3 font-bold text-slate-950 hover:bg-cyan-300">Run Research</button>
+                        <button type="button" id="reindexButton" class="rounded-xl border border-slate-700 bg-slate-950 px-5 py-3 font-semibold text-slate-200 hover:border-cyan-400">Reindex Corpus</button>
+                        <span id="researchStatus" class="text-sm text-slate-400">Corpus-backed retrieval will run before generation.</span>
+                    </div>
+                </form>
+                <div id="researchError" class="mt-4 hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"></div>
+                <article id="researchResult" class="mt-6 hidden rounded-3xl border border-slate-800 bg-slate-950/70 p-6">
+                    <div class="mb-4 flex items-center justify-between gap-3">
+                        <h3 class="text-xl font-bold text-white">Research Answer</h3>
+                        <span id="corpusMeta" class="rounded-full bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-200"></span>
+                    </div>
+                    <div id="researchAnswer" class="prose prose-invert max-w-none whitespace-pre-wrap text-sm leading-7 text-slate-200"></div>
+                </article>
+            </div>
+
+            <aside class="space-y-6">
+                <section class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 class="text-2xl font-bold text-white">Retrieved Sources</h2>
+                    <p class="mt-2 text-sm text-slate-400">The model is instructed to rely on these retrieved sections and cite them in the answer.</p>
+                    <div id="sourcesList" class="mt-5 space-y-4">
+                        <p class="text-sm text-slate-500">Run a query to inspect the retrieved legal sections.</p>
+                    </div>
+                </section>
+
+                <section class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 class="text-2xl font-bold text-white">Corpus Notes</h2>
+                    <div class="mt-4 space-y-3 text-sm text-slate-300">
+                        <p>The index is built from bundled legal seed entries and any PDFs added under <code>backend/data/law_documents</code>.</p>
+                        <p>Add statute PDFs there and refresh the research route to let the ingestion pipeline rebuild on demand when needed.</p>
+                    </div>
+                </section>
+            </aside>
+        </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
+    <script>
+        const form = document.getElementById('researchForm');
+        const queryInput = document.getElementById('researchQuery');
+        const resultCard = document.getElementById('researchResult');
+        const answerBox = document.getElementById('researchAnswer');
+        const errorBox = document.getElementById('researchError');
+        const sourcesList = document.getElementById('sourcesList');
+        const submitButton = document.getElementById('researchSubmit');
+        const reindexButton = document.getElementById('reindexButton');
+        const statusLabel = document.getElementById('researchStatus');
+        const corpusMeta = document.getElementById('corpusMeta');
+
+        form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            errorBox.classList.add('hidden');
+            resultCard.classList.add('hidden');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Researching...';
+            statusLabel.textContent = 'Embedding query, retrieving sections, and generating grounded answer...';
+
+            try {
+                const response = await fetch({{ url_for('ai.legal_research')|tojson }}, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ query: queryInput.value.trim() })
+                });
+                const result = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Research failed.');
+                }
+
+                resultCard.classList.remove('hidden');
+                answerBox.textContent = result.research;
+                corpusMeta.textContent = `${result.corpus_documents} indexed sources`;
+                renderSources(result.sources || []);
+                statusLabel.textContent = 'Research complete.';
+            } catch (error) {
+                errorBox.textContent = error.message;
+                errorBox.classList.remove('hidden');
+                statusLabel.textContent = 'Research could not be completed.';
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Run Research';
+            }
+        });
+
+        reindexButton.addEventListener('click', async () => {
+            reindexButton.disabled = true;
+            reindexButton.textContent = 'Reindexing...';
+            statusLabel.textContent = 'Rebuilding the legal corpus index from bundled data and uploaded PDFs...';
+            errorBox.classList.add('hidden');
+
+            try {
+                const response = await fetch({{ url_for('ai.reindex_legal_research')|tojson }}, { method: 'POST' });
+                const result = await response.json();
+                if (!response.ok) {
+                    throw new Error(result.error || 'Reindex failed.');
+                }
+                statusLabel.textContent = `${result.message} ${result.document_count} sources and ${result.chunk_count} chunks are now indexed.`;
+            } catch (error) {
+                errorBox.textContent = error.message;
+                errorBox.classList.remove('hidden');
+                statusLabel.textContent = 'Reindex failed.';
+            } finally {
+                reindexButton.disabled = false;
+                reindexButton.textContent = 'Reindex Corpus';
+            }
+        });
+
+        function renderSources(sources) {
+            if (!sources.length) {
+                sourcesList.innerHTML = '<p class="text-sm text-slate-500">No sections were retrieved for this question.</p>';
+                return;
+            }
+
+            sourcesList.innerHTML = sources.map((source, index) => `
+                <article class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-xs uppercase tracking-[0.2em] text-cyan-300">Source ${index + 1}</p>
+                            <h3 class="mt-2 font-semibold text-white">${source.citation}</h3>
+                            <p class="mt-1 text-sm text-slate-400">${source.source_title}</p>
+                        </div>
+                        <span class="rounded-full bg-slate-900 px-3 py-1 text-xs font-semibold text-slate-300">${source.section_label}</span>
+                    </div>
+                    <p class="mt-3 text-sm leading-6 text-slate-300">${source.snippet}</p>
+                </article>
+            `).join('');
+        }
+    </script>
+</body>
+</html>

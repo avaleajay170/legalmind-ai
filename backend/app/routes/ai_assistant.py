@@ -1,7 +1,11 @@
 """F6, F7, F8, F9: AI Features - Gemini integration for legal assistance"""
-from flask import Blueprint, request, jsonify
-from flask_login import login_required, current_user
-from app.models import db, Case, ChatMessage, Document
+from flask import Blueprint, request, jsonify, render_template, send_file
+from ..utils.auth_utils import login_required, get_current_user
+from ..models import db, Case, ChatMessage, Document
+from ..services.document_search_service import retrieve_case_document_snippets
+from ..services.gemini_client import GeminiClientError
+from ..services.draft_service import TEMPLATE_DEFINITIONS, export_draft, generate_legal_draft
+from ..services.legal_research_service import ensure_legal_corpus_index, run_legal_research
 import google.generativeai as genai
 from flask import current_app
 import os
@@ -19,6 +23,7 @@ def _initialize_gemini():
 @login_required
 def ai_chat(case_id):
     """F6: AI Case Assistant - Context-aware chat"""
+    current_user = get_current_user()
     case = Case.query.get_or_404(case_id)
     
     # Authorization
@@ -33,18 +38,34 @@ def ai_chat(case_id):
     
     # Get case context
     case_context = _get_case_context(case)
+    retrieved_sources = []
+    try:
+        retrieved_sources = retrieve_case_document_snippets(
+            index_directory=current_app.config['FAISS_INDEX_PATH'],
+            case_id=case_id,
+            query_text=user_message,
+            top_k=3,
+        )
+    except Exception:
+        retrieved_sources = []
+
+    evidence_context = _format_retrieved_sources(retrieved_sources)
     
     # Call Gemini
     try:
+        _initialize_gemini()
         model = genai.GenerativeModel('gemini-pro')
         prompt = f"""You are a legal assistant. A lawyer is asking you about their case.
 
 Case Context:
 {case_context}
 
+Retrieved Document Evidence:
+{evidence_context}
+
 Lawyer's Question: {user_message}
 
-Provide a detailed, case-specific legal response based on the case context provided. Ground your response in the actual case details, documents, and Indian law where applicable."""
+Provide a detailed, case-specific legal response based on the case context provided. Use the retrieved document evidence when available, and clearly ground your answer in the actual case details, uploaded documents, and Indian law where applicable."""
         
         response = model.generate_content(prompt)
         assistant_message = response.text
@@ -73,13 +94,32 @@ Provide a detailed, case-specific legal response based on the case context provi
     
     return jsonify({
         'response': assistant_message,
-        'message_id': assistant_msg.id
+        'message_id': assistant_msg.id,
+        'sources': [{
+            'document_id': source.document_id,
+            'filename': source.filename,
+            'document_type': source.document_type,
+            'chunk_index': source.chunk_index,
+            'snippet': source.snippet,
+        } for source in retrieved_sources]
     }), 200
 
-@ai_bp.route('/research', methods=['POST'])
+@ai_bp.route('/research', methods=['GET', 'POST'])
 @login_required
 def legal_research():
     """F7: Legal Research (RAG) - Query Indian legal codes"""
+    current_user = get_current_user()
+    if request.method == 'GET':
+        try:
+            corpus_stats = ensure_legal_corpus_index(force_rebuild=request.args.get('reindex') == '1')
+        except Exception:
+            corpus_stats = {'document_count': 0, 'chunk_count': 0}
+        return render_template(
+            'ai/research.html',
+            current_user=current_user,
+            corpus_stats=corpus_stats,
+        )
+
     data = request.get_json()
     query = data.get('query', '')
     
@@ -87,38 +127,54 @@ def legal_research():
         return jsonify({'error': 'Empty query'}), 400
     
     try:
-        model = genai.GenerativeModel('gemini-pro')
-        prompt = f"""You are an expert Indian legal researcher. A lawyer is asking for legal information.
-
-Query: {query}
-
-Provide research based on Indian legal codes (IPC, CrPC, CPC, IBC, IT Act):
-1. Relevant sections with exact numbers
-2. Key provisions and requirements
-3. Penalties or consequences if applicable
-4. Recent judicial interpretations if relevant
-5. Practical implications for lawyers
-
-Format your response with clear section headings."""
-        
-        response = model.generate_content(prompt)
-        research_result = response.text
-        
+        research_result = run_legal_research(query)
+    except GeminiClientError as exc:
+        return jsonify({'error': str(exc)}), 500
     except Exception as e:
         return jsonify({'error': f'Research error: {str(e)}'}), 500
     
     return jsonify({
         'query': query,
-        'research': research_result
+        'research': research_result.answer,
+        'sources': [{
+            'citation': source.citation,
+            'law_name': source.law_name,
+            'section_label': source.section_label,
+            'source_title': source.source_title,
+            'snippet': source.text,
+            'score': source.score,
+        } for source in research_result.sources],
+        'corpus_ready': research_result.corpus_ready,
+        'corpus_documents': research_result.corpus_documents,
+    }), 200
+
+
+@ai_bp.route('/research/reindex', methods=['POST'])
+@login_required
+def reindex_legal_research():
+    """Force a rebuild of the legal research corpus."""
+    try:
+        corpus_stats = ensure_legal_corpus_index(force_rebuild=True)
+    except GeminiClientError as exc:
+        return jsonify({'error': str(exc)}), 500
+    except Exception as exc:
+        return jsonify({'error': f'Index rebuild failed: {str(exc)}'}), 500
+
+    return jsonify({
+        'message': 'Legal corpus reindexed successfully.',
+        'document_count': corpus_stats['document_count'],
+        'chunk_count': corpus_stats['chunk_count'],
     }), 200
 
 @ai_bp.route('/draft', methods=['POST'])
 @login_required
 def draft_document():
     """F8: Document Drafter - Auto-fill templates"""
-    data = request.get_json()
+    current_user = get_current_user()
+    data = request.get_json() or {}
     case_id = data.get('case_id')
-    template_type = data.get('template_type')  # Legal Notice, FIR, Affidavit, Bail, Contract
+    template_type = data.get('template_type')
+    drafting_notes = data.get('drafting_notes', '')
     
     case = Case.query.get_or_404(case_id)
     
@@ -126,34 +182,69 @@ def draft_document():
     if not current_user.is_admin and case.user_id != current_user.id:
         return jsonify({'error': 'Unauthorized'}), 403
     
-    case_context = _get_case_context(case)
-    
-    templates = {
-        'legal_notice': _draft_legal_notice,
-        'fir_draft': _draft_fir,
-        'affidavit': _draft_affidavit,
-        'bail_application': _draft_bail_application,
-        'contract': _draft_contract
-    }
-    
-    if template_type not in templates:
+    if template_type not in TEMPLATE_DEFINITIONS:
         return jsonify({'error': 'Invalid template type'}), 400
     
     try:
-        drafted_document = templates[template_type](case_context)
+        drafted_document = generate_legal_draft(
+            case=case,
+            template_type=template_type,
+            drafting_notes=drafting_notes,
+        )
+    except GeminiClientError as exc:
+        return jsonify({'error': str(exc)}), 500
     except Exception as e:
         return jsonify({'error': f'Drafting error: {str(e)}'}), 500
     
     return jsonify({
-        'template': template_type,
-        'document': drafted_document,
-        'format': ['pdf', 'docx']
+        'template': drafted_document.template_type,
+        'template_label': drafted_document.template_label,
+        'title': drafted_document.title,
+        'document': drafted_document.content,
+        'suggested_filename': drafted_document.suggested_filename,
+        'format': ['pdf', 'docx'],
     }), 200
+
+
+@ai_bp.route('/draft/export', methods=['POST'])
+@login_required
+def export_document_draft():
+    """Export a generated draft to PDF or DOCX."""
+    current_user = get_current_user()
+    data = request.get_json() or {}
+    case_id = data.get('case_id')
+    title = data.get('title', 'Legal Draft')
+    content = data.get('content', '')
+    export_format = data.get('format', '')
+
+    if not content.strip():
+        return jsonify({'error': 'Draft content is required for export'}), 400
+
+    case = Case.query.get_or_404(case_id)
+    if not current_user.is_admin and case.user_id != current_user.id:
+        return jsonify({'error': 'Unauthorized'}), 403
+
+    try:
+        file_stream, download_name, mimetype = export_draft(
+            title=title,
+            content=content,
+            export_format=export_format,
+        )
+    except Exception as exc:
+        return jsonify({'error': f'Export failed: {str(exc)}'}), 500
+
+    return send_file(
+        file_stream,
+        as_attachment=True,
+        download_name=download_name,
+        mimetype=mimetype,
+    )
 
 @ai_bp.route('/suggest-sections', methods=['POST'])
 @login_required
 def suggest_sections():
     """F9: Section Suggester - Map incident to IPC/CrPC/IT Act sections"""
+    current_user = get_current_user()
     data = request.get_json()
     incident_description = data.get('incident', '')
     
@@ -161,6 +252,7 @@ def suggest_sections():
         return jsonify({'error': 'Empty incident description'}), 400
     
     try:
+        _initialize_gemini()
         model = genai.GenerativeModel('gemini-pro')
         prompt = f"""You are an expert in Indian criminal and technology law. Analyze the following incident and map it to applicable sections.
 
@@ -191,6 +283,7 @@ Format as structured JSON with clear fields."""
 @login_required
 def chat_history(case_id):
     """Get chat conversation history"""
+    current_user = get_current_user()
     case = Case.query.get_or_404(case_id)
     
     # Authorization
@@ -225,22 +318,16 @@ Documents:
 """
     return context
 
-def _draft_legal_notice(case_context):
-    """Draft legal notice template"""
-    return "LEGAL NOTICE DRAFT\n\n" + case_context + "\n\n[Notice content to be generated by Gemini API]"
 
-def _draft_fir(case_context):
-    """Draft FIR template"""
-    return "FIR DRAFT\n\n" + case_context + "\n\n[FIR content to be generated by Gemini API]"
+def _format_retrieved_sources(sources):
+    """Format retrieved document snippets for inclusion in the prompt."""
+    if not sources:
+        return "No indexed document evidence was retrieved for this question."
 
-def _draft_affidavit(case_context):
-    """Draft affidavit template"""
-    return "AFFIDAVIT DRAFT\n\n" + case_context + "\n\n[Affidavit content to be generated by Gemini API]"
-
-def _draft_bail_application(case_context):
-    """Draft bail application template"""
-    return "BAIL APPLICATION DRAFT\n\n" + case_context + "\n\n[Bail application content to be generated by Gemini API]"
-
-def _draft_contract(case_context):
-    """Draft contract template"""
-    return "CONTRACT DRAFT\n\n" + case_context + "\n\n[Contract content to be generated by Gemini API]"
+    formatted = []
+    for source in sources:
+        formatted.append(
+            f"[{source.filename} | {source.document_type} | chunk {source.chunk_index + 1}]\n"
+            f"{source.snippet}"
+        )
+    return "\n\n".join(formatted)

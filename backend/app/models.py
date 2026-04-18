@@ -1,18 +1,31 @@
 from flask_sqlalchemy import SQLAlchemy
-from flask_login import UserMixin
 from datetime import datetime
-import json
 
 db = SQLAlchemy()
 
-class User(UserMixin, db.Model):
+
+class StateBarCouncilRecord(db.Model):
+    """Prototype State Bar Council registry used for advocate verification demos."""
+    __tablename__ = 'state_bar_council_records'
+
+    id = db.Column(db.Integer, primary_key=True)
+    enrollment_number = db.Column(db.String(50), unique=True, nullable=False)
+    advocate_name = db.Column(db.String(150), nullable=False)
+    state = db.Column(db.String(50), nullable=False)
+    council_name = db.Column(db.String(150), nullable=False)
+    status = db.Column(db.String(50), default='active')
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def __repr__(self):
+        return f'<StateBarCouncilRecord {self.enrollment_number}>'
+
+class User(db.Model):
     """F1 & F2: Lawyer user with advocate verification"""
     __tablename__ = 'users'
     
     id = db.Column(db.Integer, primary_key=True)
     enrollment_number = db.Column(db.String(50), unique=True, nullable=False)  # MH/1234/2020
     name = db.Column(db.String(150), nullable=False)
-    email = db.Column(db.String(150), unique=True, nullable=False)
     password_hash = db.Column(db.String(255), nullable=False)
     state = db.Column(db.String(50), nullable=False)
     is_verified = db.Column(db.Boolean, default=False)  # Advocate verification badge
@@ -37,8 +50,9 @@ class Case(db.Model):
     client_name = db.Column(db.String(150), nullable=False)
     case_type = db.Column(db.String(100), nullable=False)  # Criminal, Civil, etc.
     description = db.Column(db.Text)
-    status = db.Column(db.String(50), default='Open')  # Open, In-Progress, Closed, Archived
+    status = db.Column(db.String(50), default='open')  # open, closed
     risk_score = db.Column(db.Float, default=0.0)  # F10: Risk Scoring Engine
+    deadline_date = db.Column(db.DateTime, nullable=True)  # Case deadline for deadline tracking
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     
@@ -46,6 +60,23 @@ class Case(db.Model):
     documents = db.relationship('Document', backref='case', lazy=True, cascade='all, delete-orphan')
     deadlines = db.relationship('Deadline', backref='case', lazy=True, cascade='all, delete-orphan')
     chat_messages = db.relationship('ChatMessage', backref='case', lazy=True, cascade='all, delete-orphan')
+    
+    def get_deadline_status(self):
+        """Calculate deadline status as 'overdue', 'due_soon', or 'safe'.
+        Returns tuple of (status_name, color_code)"""
+        if not self.deadline_date:
+            return 'safe', 'green'
+        
+        from datetime import timedelta
+        now = datetime.utcnow()
+        days_until = (self.deadline_date - now).days
+        
+        if days_until < 0:
+            return 'overdue', 'red'
+        elif days_until < 3:
+            return 'due_soon', 'amber'
+        else:
+            return 'safe', 'green'
     
     def __repr__(self):
         return f'<Case {self.case_number}>'

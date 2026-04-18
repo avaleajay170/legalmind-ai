@@ -1,8 +1,9 @@
 """F4: Deadline Tracker - Calendar and alert management"""
 from flask import Blueprint, request, jsonify, render_template
-from flask_login import login_required, current_user
-from app.models import db, Deadline, Case
+from ..utils.auth_utils import login_required, get_current_user
+from ..models import db, Deadline, Case
 from datetime import datetime, timedelta
+import calendar
 
 deadlines_bp = Blueprint('deadlines', __name__)
 
@@ -11,6 +12,11 @@ deadlines_bp = Blueprint('deadlines', __name__)
 @login_required
 def view_calendar():
     """F4: Deadline Tracker - Calendar view"""
+    current_user = get_current_user()
+    month = request.args.get('month', datetime.utcnow().month, type=int)
+    year = request.args.get('year', datetime.utcnow().year, type=int)
+    month = min(max(month, 1), 12)
+
     if current_user.is_admin:
         deadlines = Deadline.query.filter_by(is_completed=False).all()
     else:
@@ -22,12 +28,41 @@ def view_calendar():
             Deadline.is_completed == False
         ).all()
     
-    return render_template('deadlines/calendar.html', deadlines=deadlines)
+    cal = calendar.Calendar(firstweekday=6)
+    month_weeks = cal.monthdatescalendar(year, month)
+    deadlines_by_day = {}
+    for deadline in deadlines:
+        key = deadline.due_date.date().isoformat()
+        deadlines_by_day.setdefault(key, []).append(deadline)
+
+    previous_month = (month - 1) or 12
+    previous_year = year - 1 if month == 1 else year
+    next_month = (month % 12) + 1
+    next_year = year + 1 if month == 12 else year
+    overdue_count = sum(1 for deadline in deadlines if deadline.due_date < datetime.utcnow())
+
+    return render_template(
+        'deadlines/calendar.html',
+        deadlines=deadlines,
+        current_user=current_user,
+        month=month,
+        year=year,
+        month_name=calendar.month_name[month],
+        month_weeks=month_weeks,
+        deadlines_by_day=deadlines_by_day,
+        previous_month=previous_month,
+        previous_year=previous_year,
+        next_month=next_month,
+        next_year=next_year,
+        today=datetime.utcnow().date(),
+        overdue_count=overdue_count,
+    )
 
 @deadlines_bp.route('/alerts', methods=['GET'])
 @login_required
 def get_alerts():
     """F4: Get 7-day alert list with color coding"""
+    current_user = get_current_user()
     if current_user.is_admin:
         deadlines = Deadline.query.filter_by(is_completed=False).all()
     else:
@@ -50,6 +85,7 @@ def get_alerts():
                 'title': deadline.title,
                 'case_number': deadline.case.case_number,
                 'due_date': deadline.due_date.isoformat(),
+                'deadline_type': deadline.deadline_type,
                 'color': deadline.status_color(),
                 'priority': deadline.priority,
                 'days_until': (deadline.due_date - now).days
@@ -64,6 +100,7 @@ def get_alerts():
 @login_required
 def create_deadline():
     """Add deadline to case"""
+    current_user = get_current_user()
     data = request.get_json()
     case_id = data.get('case_id')
     
@@ -99,6 +136,7 @@ def create_deadline():
 @login_required
 def update_deadline(deadline_id):
     """Update deadline"""
+    current_user = get_current_user()
     deadline = Deadline.query.get_or_404(deadline_id)
     case = deadline.case
     
@@ -128,6 +166,7 @@ def update_deadline(deadline_id):
 @login_required
 def delete_deadline(deadline_id):
     """Delete deadline"""
+    current_user = get_current_user()
     deadline = Deadline.query.get_or_404(deadline_id)
     case = deadline.case
     

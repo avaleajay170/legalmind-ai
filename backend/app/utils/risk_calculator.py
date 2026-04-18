@@ -1,6 +1,6 @@
 """F10: Risk Scoring Engine - Dynamic risk assessment"""
 from datetime import datetime, timedelta
-from app.models import Deadline, Document
+from ..models import Deadline, Document
 
 class RiskCalculator:
     """Calculates 0-100 risk score from multiple factors"""

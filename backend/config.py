@@ -23,7 +23,9 @@ class Config:
     
     # FAISS
     FAISS_INDEX_PATH = os.path.join(os.path.dirname(__file__), 'data/faiss_index')
+    LEGAL_FAISS_INDEX_PATH = os.path.join(os.path.dirname(__file__), 'data/faiss_index', 'legal_research')
     LAW_DOCUMENTS_PATH = os.path.join(os.path.dirname(__file__), 'data/law_documents')
+    DATA_PATH = os.path.join(os.path.dirname(__file__), 'data')
     
     # Registry (simulated Bar Council)
     REGISTRY_PATH = os.path.join(os.path.dirname(__file__), 'data/advocate_registry.json')

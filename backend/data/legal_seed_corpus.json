@@ -1,0 +1,66 @@
+[
+  {
+    "id": "ipc-420-cheating",
+    "law_name": "Indian Penal Code, 1860",
+    "section_label": "Section 420",
+    "title": "Cheating and dishonestly inducing delivery of property",
+    "citation": "IPC Section 420",
+    "summary": "Section 420 addresses cheating that dishonestly induces a person to deliver property, make, alter, or destroy a valuable security, or do anything that causes wrongful loss. For practical analysis, the core ingredients are deception, dishonest intention, inducement, and resulting delivery of property or change in legal position. A lawyer assessing a complaint usually checks whether fraudulent intent existed at the beginning of the transaction rather than arising later from a simple contractual dispute."
+  },
+  {
+    "id": "ipc-406-criminal-breach",
+    "law_name": "Indian Penal Code, 1860",
+    "section_label": "Section 406",
+    "title": "Punishment for criminal breach of trust",
+    "citation": "IPC Section 406",
+    "summary": "Section 406 punishes criminal breach of trust, which generally requires entrustment of property, dominion over that property, and dishonest misappropriation, conversion, use, or disposal in violation of law or contract. The key distinction from a pure civil dispute is the presence of entrustment and later dishonest misuse of the entrusted asset."
+  },
+  {
+    "id": "crpc-41-arrest",
+    "law_name": "Code of Criminal Procedure, 1973",
+    "section_label": "Section 41",
+    "title": "When police may arrest without warrant",
+    "citation": "CrPC Section 41",
+    "summary": "Section 41 governs police power to arrest without warrant in specified circumstances. It is often analyzed together with necessity and proportionality principles, especially in cases punishable up to seven years where reasons for arrest and reasons for not arresting both matter. Lawyers commonly use this section to challenge mechanical arrests and to insist on statutory safeguards."
+  },
+  {
+    "id": "crpc-91-document-production",
+    "law_name": "Code of Criminal Procedure, 1973",
+    "section_label": "Section 91",
+    "title": "Summons to produce document or other thing",
+    "citation": "CrPC Section 91",
+    "summary": "Section 91 allows a court or police officer to require production of a document or other thing necessary or desirable for investigation, inquiry, trial, or other proceeding. The practical use is targeted document production; the requesting side should show relevance and necessity, and the responding side may contest overbreadth, privilege, or lack of nexus."
+  },
+  {
+    "id": "it-act-43-unauthorized-access",
+    "law_name": "Information Technology Act, 2000",
+    "section_label": "Section 43",
+    "title": "Penalty and compensation for damage to computer systems",
+    "citation": "IT Act Section 43",
+    "summary": "Section 43 deals with unauthorized access, downloading, introducing contaminants, damaging systems, disrupting services, denying access, or assisting unauthorized access to computer resources. It is commonly used in cyber matters involving data extraction, service disruption, or misuse of systems even where criminal intention may need additional provisions."
+  },
+  {
+    "id": "it-act-66-computer-offences",
+    "law_name": "Information Technology Act, 2000",
+    "section_label": "Section 66",
+    "title": "Computer related offences",
+    "citation": "IT Act Section 66",
+    "summary": "Section 66 applies when acts described in Section 43 are committed dishonestly or fraudulently. In practice, it strengthens a cyber complaint by adding the mental element of dishonest or fraudulent conduct. Lawyers usually pair it with factual allegations showing intentional unauthorized access, data misuse, or digital interference."
+  },
+  {
+    "id": "it-act-67-obscene-material",
+    "law_name": "Information Technology Act, 2000",
+    "section_label": "Section 67",
+    "title": "Publishing or transmitting obscene material in electronic form",
+    "citation": "IT Act Section 67",
+    "summary": "Section 67 targets publishing or transmitting obscene material electronically. For analysis, counsel usually examine whether the material was actually published or transmitted, whether electronic records can identify the actor, and whether the content satisfies the threshold of obscenity rather than mere offensiveness."
+  },
+  {
+    "id": "evidence-65b-electronic-records",
+    "law_name": "Indian Evidence Act, 1872",
+    "section_label": "Section 65B",
+    "title": "Admissibility of electronic records",
+    "citation": "Evidence Act Section 65B",
+    "summary": "Section 65B is central to electronic evidence. It governs how electronic records may be proved and is often raised for chats, emails, device logs, CCTV exports, and system-generated records. In practice, lawyers check whether a certificate is needed, who is competent to issue it, and whether the authenticity chain supports admissibility."
+  }
+]

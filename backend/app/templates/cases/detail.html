@@ -3,299 +3,480 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Case Details - LegalMind AI</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <title>{{ case.case_number }} - LegalMind AI</title>
+    <script>
+        document.documentElement.setAttribute('data-theme', localStorage.getItem('legalmind-theme') || 'dark');
+        document.documentElement.style.colorScheme = document.documentElement.getAttribute('data-theme');
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <style>
+        body { font-family: 'Manrope', sans-serif; }
+    </style>
 </head>
-<body>
-    <!-- Navigation -->
-    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-        <div class="container">
-            <a class="navbar-brand" href="/cases/dashboard">⚖️ LegalMind AI</a>
-            <div class="collapse navbar-collapse ms-auto">
-                <a class="nav-link text-white" href="/cases/dashboard">← Back to Cases</a>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+    <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <a href="{{ url_for('cases.dashboard') }}" class="text-sm text-cyan-300 hover:text-cyan-200">Back to dashboard</a>
+                <h1 class="mt-2 text-3xl font-extrabold text-white">{{ case.case_number }}</h1>
+                <p class="mt-1 text-sm text-slate-400">{{ case.client_name }} | {{ case.case_type }} | {{ case.status|title }}</p>
+            </div>
+            <div class="flex gap-3">
+                <button type="button" class="theme-toggle" data-theme-toggle>
+                    <span class="theme-toggle__icon" data-theme-icon>☀</span>
+                    <span data-theme-label>Light Mode</span>
+                </button>
+                <a href="{{ url_for('ai.legal_research') }}" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Legal research</a>
+                <a href="{{ url_for('deadlines.view_calendar') }}" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Deadline tracker</a>
+                <a href="{{ url_for('auth.logout') }}" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Logout</a>
             </div>
         </div>
-    </nav>
 
-    <!-- Main Content -->
-    <div class="container mt-5">
-        <div class="row">
-            <!-- Case Summary -->
-            <div class="col-lg-8">
-                <div class="card shadow-sm mb-4">
-                    <div class="card-body">
-                        <h3>{{ case.case_number }}</h3>
-                        <p class="text-muted">{{ case.client_name }} | {{ case.case_type }}</p>
-                        
-                        <div class="row mt-4">
-                            <div class="col-md-6">
-                                <p><strong>Status:</strong> <span class="badge bg-info">{{ case.status }}</span></p>
-                                <p><strong>Created:</strong> {{ case.created_at.strftime('%Y-%m-%d') }}</p>
-                            </div>
-                            <div class="col-md-6">
-                                <p><strong>Risk Score:</strong> <span id="riskScore" class="h5">{{ "%0.1f"|format(case.risk_score) }}/100</span></p>
-                            </div>
-                        </div>
+        <section class="mb-8 grid gap-4 lg:grid-cols-4">
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5 lg:col-span-2">
+                <p class="text-sm text-slate-400">Case summary</p>
+                <p class="mt-3 text-sm leading-7 text-slate-200">{{ case.description or 'No case description added yet.' }}</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                <p class="text-sm text-slate-400">Risk score</p>
+                <p class="mt-2 text-3xl font-bold text-white">{{ '%.1f'|format(case.risk_score) }}</p>
+            </div>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                <p class="text-sm text-slate-400">Primary advocate</p>
+                <p class="mt-2 text-xl font-bold text-white">{{ current_user.name }}</p>
+            </div>
+        </section>
 
-                        {% if case.description %}
-                        <hr>
-                        <p><strong>Case Description:</strong></p>
-                        <p>{{ case.description }}</p>
+        <div class="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+            <section class="space-y-8">
+                <div class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <div class="mb-5 flex items-center justify-between">
+                        <h2 class="text-2xl font-bold text-white">Documents</h2>
+                        <span class="text-sm text-slate-400">{{ documents|length }} uploaded</span>
+                    </div>
+
+                    <form id="uploadForm" class="grid gap-4 md:grid-cols-[1fr_1fr_auto]">
+                        <select name="document_type" class="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                            <option value="General">General</option>
+                            <option value="FIR">FIR</option>
+                            <option value="Evidence">Evidence</option>
+                            <option value="Judgment">Judgment</option>
+                            <option value="Motion">Motion</option>
+                        </select>
+                        <input name="file" type="file" accept=".pdf" required class="rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                        <button type="submit" class="rounded-xl bg-cyan-400 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-300">Upload</button>
+                    </form>
+
+                    <div id="documentsError" class="mt-4 hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"></div>
+
+                    <div id="documentsList" class="mt-6 space-y-3">
+                        {% if documents %}
+                            {% for document in documents %}
+                                <article class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h3 class="font-semibold text-white">{{ document.filename }}</h3>
+                                            <p class="text-sm text-slate-400">{{ document.document_type }} | {{ document.uploaded_at.strftime('%d %b %Y %I:%M %p') }}</p>
+                                        </div>
+                                        <button type="button" onclick="deleteDocument({{ document.id }})" class="text-sm font-semibold text-rose-300">Delete</button>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-sm text-slate-400">No documents uploaded for this case yet.</p>
                         {% endif %}
                     </div>
                 </div>
 
-                <!-- Tabs -->
-                <div class="card shadow-sm">
-                    <div class="card-header">
-                        <ul class="nav nav-tabs card-header-tabs" role="tablist">
-                            <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#documents">📄 Documents</a></li>
-                            <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#deadlines">📅 Deadlines</a></li>
-                            <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#chat">💬 AI Assistant</a></li>
-                        </ul>
+                <div class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <div class="mb-5 flex items-center justify-between">
+                        <h2 class="text-2xl font-bold text-white">AI Case Assistant</h2>
+                        <span class="text-sm text-slate-400">{{ chat_messages|length }} messages</span>
                     </div>
 
-                    <div class="tab-content">
-                        <!-- Documents Tab (F5) -->
-                        <div class="tab-pane fade show active" id="documents">
-                            <div class="card-body">
-                                <h5 class="mb-3">Upload PDF (F5)</h5>
-                                <form id="uploadForm" enctype="multipart/form-data">
-                                    <div class="mb-3">
-                                        <label class="form-label">Select Document Type</label>
-                                        <select class="form-select" name="document_type" required>
-                                            <option value="FIR">FIR</option>
-                                            <option value="Evidence">Evidence</option>
-                                            <option value="Judgment">Judgment</option>
-                                            <option value="Motion">Motion</option>
-                                            <option value="Other">Other</option>
-                                        </select>
+                    <div id="chatContainer" class="max-h-96 space-y-3 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                        {% if chat_messages %}
+                            {% for message in chat_messages %}
+                                <div class="{% if message.message_type == 'user' %}ml-auto bg-cyan-500 text-slate-950{% else %}bg-slate-800 text-slate-100{% endif %} max-w-[80%] rounded-2xl px-4 py-3 text-sm">
+                                    {{ message.content }}
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-sm text-slate-400">Ask a question about this matter to start the case-specific chat.</p>
+                        {% endif %}
+                    </div>
+                    <div id="chatSources" class="mt-4 hidden rounded-2xl border border-slate-800 bg-slate-950 p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <h3 class="text-sm font-semibold uppercase tracking-[0.2em] text-slate-300">Retrieved Sources</h3>
+                            <span class="text-xs text-slate-500">RAG evidence for the latest answer</span>
+                        </div>
+                        <div id="chatSourcesList" class="mt-3 space-y-3"></div>
+                    </div>
+
+                    <form id="chatForm" class="mt-4 flex gap-3">
+                        <input id="chatInput" type="text" required placeholder="Ask about this case, documents, strategy, or risks" class="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                        <button type="submit" class="rounded-xl bg-cyan-400 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-300">Send</button>
+                    </form>
+                </div>
+            </section>
+
+            <aside class="space-y-8">
+                <section class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <div class="mb-5 flex items-center justify-between">
+                        <h2 class="text-2xl font-bold text-white">Deadlines</h2>
+                        <button type="button" onclick="document.getElementById('deadlineModal').classList.remove('hidden')" class="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200">Add</button>
+                    </div>
+
+                    <div id="deadlinesList" class="space-y-3">
+                        {% if deadlines %}
+                            {% for deadline in deadlines %}
+                                <article class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div>
+                                            <h3 class="font-semibold text-white">{{ deadline.title }}</h3>
+                                            <p class="text-sm text-slate-400">{{ deadline.deadline_type or 'Court Date' }} | {{ deadline.due_date.strftime('%d %b %Y %I:%M %p') }}</p>
+                                        </div>
+                                        <span class="rounded-full px-3 py-1 text-xs font-semibold {% if deadline.status_color() == 'red' %}bg-rose-500/15 text-rose-300{% elif deadline.status_color() == 'amber' %}bg-amber-500/15 text-amber-300{% else %}bg-emerald-500/15 text-emerald-300{% endif %}">
+                                            {{ deadline.priority|title }}
+                                        </span>
                                     </div>
-                                    <div class="mb-3">
-                                        <input type="file" class="form-control" name="file" accept=".pdf" required>
-                                        <small class="form-text">Max 50MB</small>
-                                    </div>
-                                    <button type="submit" class="btn btn-primary">Upload & Analyze</button>
-                                </form>
-                                <hr>
-                                <div id="documentsList">
-                                    <p class="text-muted">No documents uploaded yet</p>
-                                </div>
-                            </div>
-                        </div>
+                                </article>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-sm text-slate-400">No deadlines have been added for this case yet.</p>
+                        {% endif %}
+                    </div>
+                </section>
 
-                        <!-- Deadlines Tab (F4) -->
-                        <div class="tab-pane fade" id="deadlines">
-                            <div class="card-body">
-                                <h5 class="mb-3">Case Deadlines (F4)</h5>
-                                <button class="btn btn-sm btn-outline-primary mb-3" data-bs-toggle="modal" data-bs-target="#addDeadlineModal">
-                                    + Add Deadline
-                                </button>
-                                <div id="deadlinesList">
-                                    <p class="text-muted">No deadlines set</p>
-                                </div>
-                            </div>
+                <section class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <h2 class="text-2xl font-bold text-white">Drafting tools</h2>
+                            <p class="mt-2 text-sm text-slate-400">Generate a realistic case-based draft, review it inline, then export it as PDF or DOCX.</p>
                         </div>
-
-                        <!-- Chat Tab (F6) -->
-                        <div class="tab-pane fade" id="chat">
-                            <div class="card-body">
-                                <h5 class="mb-3">AI Case Assistant (F6)</h5>
-                                <div class="chat-container mb-3" id="chatContainer">
-                                    <p class="text-muted text-center">Start a conversation with your legal AI assistant</p>
-                                </div>
-                                <form id="chatForm" class="d-flex gap-2">
-                                    <input type="text" class="form-control" id="chatInput" placeholder="Ask about this case..." required>
-                                    <button type="submit" class="btn btn-primary">Send</button>
-                                </form>
-                            </div>
+                        <div class="rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-xs text-emerald-200">
+                            Gemini-powered drafting
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <!-- Sidebar -->
-            <div class="col-lg-4">
-                <!-- AI Features -->
-                <div class="card shadow-sm mb-4">
-                    <div class="card-header bg-light">
-                        <h6 class="mb-0">🤖 AI Features</h6>
-                    </div>
-                    <div class="card-body">
-                        <button class="btn btn-outline-primary w-100 mb-2" data-bs-toggle="modal" data-bs-target="#draftModal">
-                            F8: Draft Document
-                        </button>
-                        <button class="btn btn-outline-success w-100 mb-2" data-bs-toggle="modal" data-bs-target="#sectionsModal">
-                            F9: Suggest Sections
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Quick Actions -->
-                <div class="card shadow-sm">
-                    <div class="card-header bg-light">
-                        <h6 class="mb-0">Quick Actions</h6>
-                    </div>
-                    <div class="card-body">
-                        <button class="btn btn-sm btn-outline-secondary w-100 mb-2">Edit Case</button>
-                        <button class="btn btn-sm btn-outline-danger w-100">Archive Case</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modals -->
-    <!-- Add Deadline Modal -->
-    <div class="modal fade" id="addDeadlineModal">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h6>Add Deadline</h6>
-                    <button class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="deadlineForm">
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label class="form-label">Title</label>
-                            <input type="text" class="form-control" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Due Date</label>
-                            <input type="datetime-local" class="form-control" required>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary">Add</button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Draft Document Modal -->
-    <div class="modal fade" id="draftModal">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h6>F8: Document Drafter</h6>
-                    <button class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="draftForm">
-                    <div class="modal-body">
-                        <label class="form-label">Select Template</label>
-                        <select class="form-select" id="templateType" required>
+                    <form id="draftForm" class="mt-5 space-y-4">
+                        <select id="templateType" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                            <option value="">Select document type</option>
                             <option value="legal_notice">Legal Notice</option>
                             <option value="fir_draft">FIR Draft</option>
                             <option value="affidavit">Affidavit</option>
                             <option value="bail_application">Bail Application</option>
                             <option value="contract">Contract</option>
                         </select>
-                        <div id="draftOutput" class="mt-3 p-3 bg-light d-none">
-                            <pre id="draftContent"></pre>
+                        <textarea id="draftingNotes" rows="4" placeholder="Optional drafting notes: recipient name, urgency, tone, forum, factual focus, clauses to add..." class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white"></textarea>
+                        <div class="flex flex-wrap gap-3">
+                            <button id="draftSubmitButton" type="submit" class="rounded-xl bg-emerald-400 px-4 py-3 font-bold text-slate-950 hover:bg-emerald-300">Generate draft</button>
+                            <span id="draftStatus" class="self-center text-sm text-slate-400">Generation will use the case summary and uploaded document snippets.</span>
                         </div>
+                    </form>
+                    <div id="draftError" class="mt-4 hidden rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"></div>
+                    <div id="draftWorkspace" class="mt-5 hidden rounded-3xl border border-slate-800 bg-slate-950/70 p-5">
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                            <div class="flex-1">
+                                <label for="draftTitle" class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Draft Title</label>
+                                <input id="draftTitle" type="text" class="mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                            </div>
+                            <div class="flex flex-wrap gap-3">
+                                <button type="button" id="exportPdfButton" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Export PDF</button>
+                                <button type="button" id="exportDocxButton" class="rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-200">Export DOCX</button>
+                            </div>
+                        </div>
+                        <textarea id="draftEditor" rows="18" class="mt-4 w-full rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm leading-7 text-slate-200"></textarea>
                     </div>
-                    <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary">Generate</button>
-                    </div>
-                </form>
-            </div>
+                </section>
+
+                <section class="rounded-3xl border border-slate-800 bg-slate-900 p-6">
+                    <h2 class="text-2xl font-bold text-white">Section suggester</h2>
+                    <form id="sectionsForm" class="mt-4 space-y-3">
+                        <textarea id="incidentDescription" rows="4" placeholder="Describe the incident to map relevant sections" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white"></textarea>
+                        <button type="submit" class="w-full rounded-xl bg-violet-400 px-4 py-3 font-bold text-slate-950 hover:bg-violet-300">Analyze incident</button>
+                    </form>
+                    <pre id="sectionsContent" class="mt-4 hidden whitespace-pre-wrap rounded-2xl border border-slate-800 bg-slate-950 p-4 text-sm text-slate-200"></pre>
+                </section>
+            </aside>
         </div>
     </div>
 
-    <!-- Section Suggester Modal (F9) -->
-    <div class="modal fade" id="sectionsModal">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h6>F9: Section Suggester</h6>
-                    <button class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <form id="sectionsForm">
-                    <div class="modal-body">
-                        <textarea class="form-control" id="incidentDescription" rows="4" placeholder="Describe the incident..."></textarea>
-                        <div id="sectionsOutput" class="mt-3 p-3 bg-light d-none">
-                            <pre id="sectionsContent"></pre>
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="submit" class="btn btn-primary">Analyze</button>
-                    </div>
-                </form>
+    <div id="deadlineModal" class="fixed inset-0 hidden bg-slate-950/75 px-4 py-8">
+        <div class="mx-auto max-w-lg rounded-3xl border border-slate-800 bg-slate-900 p-6">
+            <div class="mb-6 flex items-center justify-between">
+                <h3 class="text-xl font-bold text-white">Add deadline</h3>
+                <button type="button" onclick="document.getElementById('deadlineModal').classList.add('hidden')" class="text-slate-400">Close</button>
             </div>
+            <form id="deadlineForm" class="space-y-4">
+                <input name="title" type="text" placeholder="Deadline title" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                <input name="due_date" type="datetime-local" required class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                <select name="deadline_type" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                    <option value="Court Date">Court Date</option>
+                    <option value="Filing Deadline">Filing Deadline</option>
+                    <option value="Compliance">Compliance</option>
+                    <option value="Client Meeting">Client Meeting</option>
+                </select>
+                <select name="priority" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-white">
+                    <option value="high">High</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="low">Low</option>
+                </select>
+                <button type="submit" class="w-full rounded-xl bg-cyan-400 px-4 py-3 font-bold text-slate-950 hover:bg-cyan-300">Save deadline</button>
+            </form>
         </div>
     </div>
 
+    <script src="{{ url_for('static', filename='js/theme.js') }}" defer></script>
     <script>
         const caseId = {{ case.id }};
 
-        // Chat functionality
-        document.getElementById('chatForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const message = document.getElementById('chatInput').value;
-            
+        async function refreshDocuments() {
+            const response = await fetch(`/documents/${caseId}`);
+            const documents = await response.json();
+            const container = document.getElementById('documentsList');
+
+            if (!documents.length) {
+                container.innerHTML = '<p class="text-sm text-slate-400">No documents uploaded for this case yet.</p>';
+                return;
+            }
+
+            container.innerHTML = documents.map((document) => `
+                <article class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-semibold text-white">${document.filename}</h3>
+                            <p class="text-sm text-slate-400">${document.document_type || 'General'} | ${new Date(document.uploaded_at).toLocaleString()}</p>
+                        </div>
+                        <button type="button" onclick="deleteDocument(${document.id})" class="text-sm font-semibold text-rose-300">Delete</button>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        async function refreshDeadlines() {
+            const response = await fetch({{ url_for('deadlines.get_alerts')|tojson }});
+            const allAlerts = await response.json();
+            const container = document.getElementById('deadlinesList');
+            const caseAlerts = allAlerts.filter((item) => item.case_number === {{ case.case_number|tojson }});
+
+            if (!caseAlerts.length) {
+                return;
+            }
+
+            container.innerHTML = caseAlerts.map((deadline) => `
+                <article class="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h3 class="font-semibold text-white">${deadline.title}</h3>
+                            <p class="text-sm text-slate-400">${deadline.deadline_type || 'Court Date'} | ${new Date(deadline.due_date).toLocaleString()}</p>
+                        </div>
+                        <span class="rounded-full px-3 py-1 text-xs font-semibold bg-slate-800 text-slate-200">${deadline.priority}</span>
+                    </div>
+                </article>
+            `).join('');
+        }
+
+        async function deleteDocument(documentId) {
+            await fetch(`/documents/${documentId}`, { method: 'DELETE' });
+            refreshDocuments();
+        }
+
+        document.getElementById('uploadForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const errorBox = document.getElementById('documentsError');
+            errorBox.classList.add('hidden');
+
+            const formData = new FormData(event.target);
+            const response = await fetch(`/documents/${caseId}/upload`, {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+            if (!response.ok) {
+                errorBox.textContent = result.error || 'Upload failed.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            event.target.reset();
+            refreshDocuments();
+        });
+
+        document.getElementById('deadlineForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const form = new FormData(event.target);
+            const payload = {
+                case_id: caseId,
+                title: form.get('title'),
+                due_date: form.get('due_date'),
+                deadline_type: form.get('deadline_type'),
+                priority: form.get('priority')
+            };
+
+            await fetch({{ url_for('deadlines.create_deadline')|tojson }}, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            document.getElementById('deadlineModal').classList.add('hidden');
+            event.target.reset();
+            window.location.reload();
+        });
+
+        document.getElementById('chatForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+
+            const response = await fetch(`/ai/chat/${caseId}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message })
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                alert(result.error || 'AI request failed.');
+                return;
+            }
+
+            const container = document.getElementById('chatContainer');
+            container.insertAdjacentHTML('beforeend', `
+                <div class="ml-auto max-w-[80%] rounded-2xl bg-cyan-500 px-4 py-3 text-sm text-slate-950">${message}</div>
+                <div class="max-w-[80%] rounded-2xl bg-slate-800 px-4 py-3 text-sm text-slate-100">${result.response}</div>
+            `);
+            input.value = '';
+            container.scrollTop = container.scrollHeight;
+            renderChatSources(result.sources || []);
+        });
+
+        document.getElementById('draftForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+
+            const draftError = document.getElementById('draftError');
+            const draftWorkspace = document.getElementById('draftWorkspace');
+            const draftSubmitButton = document.getElementById('draftSubmitButton');
+            const draftStatus = document.getElementById('draftStatus');
+            draftError.classList.add('hidden');
+            draftWorkspace.classList.add('hidden');
+            draftSubmitButton.disabled = true;
+            draftSubmitButton.textContent = 'Generating...';
+            draftStatus.textContent = 'Building a structured draft from case facts and your instructions...';
+
             try {
-                const response = await fetch(`/ai/chat/${caseId}`, {
+                const response = await fetch({{ url_for('ai.draft_document')|tojson }}, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message })
+                    body: JSON.stringify({
+                        case_id: caseId,
+                        template_type: document.getElementById('templateType').value,
+                        drafting_notes: document.getElementById('draftingNotes').value.trim()
+                    })
                 });
                 const result = await response.json();
-                
-                const container = document.getElementById('chatContainer');
-                container.innerHTML = `
-                    <p class="chat-message user">${message}</p>
-                    <p class="chat-message assistant">${result.response}</p>
-                `;
-                document.getElementById('chatInput').value = '';
+
+                if (!response.ok) {
+                    throw new Error(result.error || 'Draft generation failed.');
+                }
+
+                document.getElementById('draftTitle').value = result.title || result.template_label || 'Legal Draft';
+                document.getElementById('draftEditor').value = result.document || '';
+                draftWorkspace.classList.remove('hidden');
+                draftStatus.textContent = 'Draft ready. You can edit the text before exporting.';
             } catch (error) {
-                alert(`Error: ${error.message}`);
+                draftError.textContent = error.message;
+                draftError.classList.remove('hidden');
+                draftStatus.textContent = 'Draft generation failed.';
+            } finally {
+                draftSubmitButton.disabled = false;
+                draftSubmitButton.textContent = 'Generate draft';
             }
         });
 
-        // Draft document
-        document.getElementById('draftForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const templateType = document.getElementById('templateType').value;
-            
-            try {
-                const response = await fetch('/ai/draft', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ case_id: caseId, template_type: templateType })
-                });
-                const result = await response.json();
-                
-                document.getElementById('draftContent').textContent = result.document;
-                document.getElementById('draftOutput').classList.remove('d-none');
-            } catch (error) {
-                alert(`Error: ${error.message}`);
-            }
+        document.getElementById('exportPdfButton').addEventListener('click', () => exportDraft('pdf'));
+        document.getElementById('exportDocxButton').addEventListener('click', () => exportDraft('docx'));
+
+        document.getElementById('sectionsForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const response = await fetch({{ url_for('ai.suggest_sections')|tojson }}, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ incident: document.getElementById('incidentDescription').value.trim() })
+            });
+            const result = await response.json();
+            document.getElementById('sectionsContent').textContent = result.analysis || result.error;
+            document.getElementById('sectionsContent').classList.remove('hidden');
         });
 
-        // Section suggester
-        document.getElementById('sectionsForm').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const incident = document.getElementById('incidentDescription').value;
-            
+        function renderChatSources(sources) {
+            const wrapper = document.getElementById('chatSources');
+            const list = document.getElementById('chatSourcesList');
+
+            if (!sources.length) {
+                wrapper.classList.add('hidden');
+                list.innerHTML = '';
+                return;
+            }
+
+            wrapper.classList.remove('hidden');
+            list.innerHTML = sources.map((source) => `
+                <article class="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <div>
+                            <h4 class="font-semibold text-white">${source.filename}</h4>
+                            <p class="text-xs text-slate-400">${source.document_type} | chunk ${source.chunk_index + 1}</p>
+                        </div>
+                    </div>
+                    <p class="mt-3 text-sm leading-6 text-slate-300">${source.snippet}</p>
+                </article>
+            `).join('');
+        }
+
+        async function exportDraft(format) {
+            const draftError = document.getElementById('draftError');
+            draftError.classList.add('hidden');
+
             try {
-                const response = await fetch('/ai/suggest-sections', {
+                const response = await fetch({{ url_for('ai.export_document_draft')|tojson }}, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ incident })
+                    body: JSON.stringify({
+                        case_id: caseId,
+                        title: document.getElementById('draftTitle').value.trim(),
+                        content: document.getElementById('draftEditor').value,
+                        format
+                    })
                 });
-                const result = await response.json();
-                
-                document.getElementById('sectionsContent').textContent = result.analysis;
-                document.getElementById('sectionsOutput').classList.remove('d-none');
+
+                if (!response.ok) {
+                    const result = await response.json();
+                    throw new Error(result.error || 'Export failed.');
+                }
+
+                const blob = await response.blob();
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const disposition = response.headers.get('Content-Disposition') || '';
+                const filenameMatch = disposition.match(/filename=\"?([^"]+)\"?/);
+                link.href = downloadUrl;
+                link.download = filenameMatch ? filenameMatch[1] : `legal-draft.${format}`;
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                window.URL.revokeObjectURL(downloadUrl);
             } catch (error) {
-                alert(`Error: ${error.message}`);
+                draftError.textContent = error.message;
+                draftError.classList.remove('hidden');
             }
-        });
+        }
     </script>
-
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>
